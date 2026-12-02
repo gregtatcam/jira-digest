@@ -84,14 +84,15 @@ COLUMNS = {
     "priority": "Priority",
     "assignee": "Assignee",
     "reporter": "Reporter",
-    "created": "Created",
+    "created": "Ticket opened",  # the date the ticket was created
     "updated": "Updated",
     "fixversions": "Fix versions",
     "components": "Components",
     "resolution": "Resolution",
 }
 DEFAULT_COLUMNS = [
-    "ticket", "title", "status", "priority", "severity", "effort", "labels",
+    "ticket", "title", "status", "priority", "severity", "effort", "created",
+    "labels",
 ]
 ALWAYS_COLUMN = "priority"  # shown whatever --columns says, before severity
 
@@ -109,7 +110,7 @@ TEXT_WIDTHS = {
     "priority": 8,
     "assignee": 8,
     "reporter": 18,
-    "created": 10,
+    "created": 13,
     "updated": 10,
     "fixversions": 14,
     "components": 14,
@@ -118,7 +119,7 @@ TEXT_WIDTHS = {
 
 CACHE_FILE = Path.home() / ".cache" / "jira-digest" / "tickets.json"
 CACHE_MAX_AGE = 4 * 3600
-CACHE_VERSION = 2  # bump when FIELDS or simplify() change
+CACHE_VERSION = 3  # bump when FIELDS or simplify() change
 
 # The people who can be assigned tickets in PROJECTS, for the web page's
 # assignee list. They change rarely, so they are kept longer than tickets.

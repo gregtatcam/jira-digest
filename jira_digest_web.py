@@ -36,7 +36,9 @@ from urllib.parse import parse_qs, urlencode, urlparse
 
 import fix_effort
 import jira_digest as digest
+import ticket_prs
 import ticket_summary
+from ticket_prs import DOCUMENT_KEY
 
 SCRIPT_TAG = re.compile(r"<script\b.*?</script>", re.DOTALL | re.IGNORECASE)
 RELATIVE_URL = re.compile(r'\b(href|src)="/')
@@ -56,13 +58,6 @@ DOCS_DIR = Path(
     os.environ.get("JIRA_DOCS_DIR")
     or Path(__file__).resolve().parent.parent / "Documents"
 ).expanduser()
-# A ticket key in a file name, PR title, or branch: PROJ-123 or PROJ123.
-DOCUMENT_KEY = re.compile(r"(?<![A-Za-z0-9])([A-Za-z]{2,})-?(\d+)(?!\d)")
-# A ticket key in a link to the ticket.
-BROWSE_KEY = re.compile(r"/browse/([A-Za-z][A-Za-z0-9]+)-(\d+)")
-# The open PRs that pr-review-digest (a sibling project) has fetched and
-# saved; a ticket's PRs are shown from there.
-PR_CACHE_FILE = Path.home() / ".cache" / "pr-review-digest" / "prs.json"
 
 # AppleScript: select the Terminal tab on the given tty and bring its window
 # to the front; prints "found" when there is one.
@@ -727,14 +722,15 @@ def cell_html(row, column, state):
 NOWRAP = {"ticket", "assignee", "status", "severity", "effort", "parent", "created", "updated", "priority", "type", "project"}
 
 
-SORTABLE = ["ticket", "status", "severity", "priority", "effort"]
+SORTABLE = ["ticket", "status", "severity", "priority", "effort", "created"]
 
 
-def sort_keys(row):
+def sort_keys(row, state):
     """The data attributes the page's column sorting compares as strings:
     tickets by project and then number, statuses by name, severities and
-    priorities so that a bigger key is more severe or higher, and efforts
-    by score, with the tickets that have none as 0."""
+    priorities so that a bigger key is more severe or higher, efforts by
+    score, with the tickets that have none as 0, and the date the ticket
+    was opened. state is page_state()'s."""
     project, number = row["key"].rsplit("-", 1)
     effort = fix_effort.saved(row["key"])
     return (
@@ -743,6 +739,7 @@ def sort_keys(row):
         f' data-sort-status="{escape(row["status"].lower())}"'
         f' data-sort-severity="{9 - digest.severity_rank(row["severity"])}"'
         f' data-sort-priority="{99 - digest.priority_rank(row["priority"]):02d}"'
+        f' data-sort-created="{escape(row["created"])}"'
     )
 
 
@@ -765,7 +762,7 @@ def table_rows(rows, columns):
         return f'<tr><td colspan="{len(columns)}">No tickets match these filters.</td></tr>'
     state = page_state()
     return "\n".join(
-        f"<tr{sort_keys(r)}>"
+        f"<tr{sort_keys(r, state)}>"
         + "".join(
             f'<td class="{"nowrap" if c in NOWRAP else ""}">'
             f"{cell_html(r, c, state)}</td>"
@@ -787,7 +784,7 @@ def ticket_html(row):
         ("Parent", f'{row["parent"]} {row["parent_summary"]}'.strip()),
         ("Assignee", row["assignee"]),
         ("Reporter", row["reporter"]),
-        ("Created", row["created"]),
+        ("Ticket opened", row["created"]),
         ("Updated", row["updated"]),
         ("Labels", ", ".join(row["labels"])),
         ("Fix versions", ", ".join(row["fixversions"])),
@@ -951,40 +948,14 @@ def ticket_documents():
     return found
 
 
-def ticket_prs():
-    """Return {ticket key: [(PR label, URL, title)]} for the open PRs that
-    name a ticket in their title or branch (with or without the hyphen) or
-    link to it in their description, from the PRs that pr-review-digest, a
-    sibling project, has fetched and saved. Empty when it has saved none.
-    The file is read again only when it has changed."""
-    try:
-        changed = PR_CACHE_FILE.stat().st_mtime
-        if changed != ticket_prs.read:
-            found = {}
-            for prs in json.loads(PR_CACHE_FILE.read_text())["prs"].values():
-                for pr in prs:
-                    named = DOCUMENT_KEY.findall(f"{pr['title']} {pr['headRefName']}")
-                    named += BROWSE_KEY.findall(pr.get("body") or "")
-                    entry = (f"{pr['repo']}#{pr['number']}", pr["url"], pr["title"])
-                    for project, number in dict.fromkeys(named):
-                        found.setdefault(f"{project.upper()}-{number}", []).append(entry)
-            ticket_prs.found, ticket_prs.read = found, changed
-    except (OSError, ValueError, KeyError, TypeError):
-        return {}
-    return ticket_prs.found
-
-
-ticket_prs.found, ticket_prs.read = {}, None
-
-
 def page_state():
     """Return what the ticket cells show besides the ticket data, worked
     out once per page: "reviewing" (tickets_in_review), "documents"
-    (ticket_documents), and "prs" (ticket_prs)."""
+    (ticket_documents), and "prs" (ticket_prs.open_prs)."""
     return {
         "reviewing": tickets_in_review(),
         "documents": ticket_documents(),
-        "prs": ticket_prs(),
+        "prs": ticket_prs.open_prs(),
     }
 
 

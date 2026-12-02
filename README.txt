@@ -28,6 +28,7 @@ Files
   jira_digest_web.sh    wrapper that finds JIRA_TOKEN and runs jira_digest_web.py
   ticket_summary.py     the preview's summary of a ticket, written by Claude
   fix_effort.py         the estimate of the work to fix a ticket, by Claude
+  ticket_prs.py         the tickets' open PRs, from pr-review-digest's cache
 
 Keep the files in one directory; the scripts import one another from their
 own directory.
@@ -125,12 +126,15 @@ Options:
   --columns A,B       Columns to show, in this order, from: ticket, title,
                       status, severity, effort, labels, parent, project,
                       type, priority, assignee, reporter, created, updated,
-                      fixversions, components, resolution. "assignee"
-                      shows the assignee's initials: "Jane Doe" is "JD".
+                      fixversions, components, resolution.
+                      "assignee" shows the assignee's initials: "Jane Doe"
+                      is "JD". "created" is the Ticket opened column: the
+                      date the ticket was created.
                       "effort" shows the fix effort estimated on the web
                       page, as 3/5, or "-" (see "Fix effort" below).
                       Default:
-                      ticket,title,status,priority,severity,effort,labels.
+                      ticket,title,status,priority,severity,effort,
+                      created,labels.
                       Priority is always shown: if it's left out, or put
                       after severity, it goes just before severity.
   --markdown          Print a Markdown table instead of the text table.
@@ -184,8 +188,8 @@ press Escape) to apply. The list of people is fetched from Jira once a day
 (it takes a few seconds) and kept in ~/.cache/jira-digest/users.json;
 delete that file to refetch it sooner.
 
-Clicking the Ticket, Status, Severity, Priority, or Effort header sorts the table
-by that column, descending first and ascending on the next click; an arrow in the
+Clicking the Ticket, Status, Severity, Priority, Effort, or Ticket opened header
+sorts the table by that column, descending first and ascending on the next click; an arrow in the
 header shows the direction. Reloading the page restores the default order
 (project, then severity, then newest first).
 
